@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#1b5e20">
+<title>Archery Score</title>
+<style>
+  :root { --verde:#1b5e20; --verde2:#2e7d32; --bg:#f2f4f1; --card:#fff; --txt:#1c1c1c; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:system-ui,Arial,sans-serif; background:var(--bg); color:var(--txt); }
+  header { background:var(--verde); color:#fff; padding:14px 16px; font-size:20px; font-weight:bold; position:sticky; top:0; z-index:5; display:flex; justify-content:space-between; align-items:center; }
+  header button { background:transparent; border:1px solid #fff; color:#fff; border-radius:8px; padding:6px 10px; font-size:14px; }
+  main { padding:14px; max-width:560px; margin:0 auto; }
+  .card { background:var(--card); border-radius:14px; padding:14px; margin-bottom:12px; box-shadow:0 1px 4px rgba(0,0,0,.12); }
+  label { display:block; margin:10px 0 4px; font-weight:600; font-size:14px; }
+  input, select { width:100%; padding:12px; font-size:16px; border:1px solid #bbb; border-radius:10px; background:#fff; }
+  .btn { width:100%; padding:14px; font-size:17px; font-weight:bold; border:none; border-radius:12px; background:var(--verde2); color:#fff; margin-top:12px; }
+  .btn.sec { background:#e0e0e0; color:#222; }
+  .btn.red { background:#c62828; }
+  .row { display:flex; gap:10px; }
+  .row > * { flex:1; }
+  .big { font-size:34px; font-weight:bold; color:var(--verde); text-align:center; }
+  .small { font-size:13px; color:#666; text-align:center; }
+  .stats { display:flex; gap:8px; margin-top:10px; }
+  .stat { flex:1; background:#e8f5e9; border-radius:10px; padding:8px 4px; text-align:center; }
+  .stat b { display:block; font-size:20px; color:var(--verde); }
+  .stat span { font-size:11px; color:#555; }
+  .frecce { display:flex; gap:6px; margin:8px 0; flex-wrap:wrap; }
+  .freccia { flex:1; min-width:40px; height:48px; border-radius:50%; border:2px solid #999; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:18px; background:#fff; }
+  .freccia.attiva { border-color:var(--verde2); box-shadow:0 0 0 3px #a5d6a7; }
+  .tastiera { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .tasto { padding:16px 0; font-size:20px; font-weight:bold; border:none; border-radius:12px; color:#000; }
+  .tasto.canc { background:#ef9a9a; font-size:16px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td, th { padding:7px 4px; border-bottom:1px solid #ddd; text-align:center; }
+  tr.totale td { font-weight:bold; background:#e8f5e9; }
+  .item { display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px solid #eee; }
+  .item:last-child { border-bottom:none; }
+  .badge { font-size:12px; padding:3px 8px; border-radius:10px; color:#fff; }
+  .b-gara { background:#c62828; } .b-all { background:#1565c0; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header><span id="titolo">Archery Score</span><button id="btnHome" class="hidden" onclick="vaiHome()">Home</button></header>
+<main id="app"></main>
+
+<script>
+// ====== BERSAGLI ======
+const BERSAGLI = {
+  "122":  { nome:"122 cm (outdoor)",       valori:["M","1","2","3","4","5","6","7","8","9","10"] },
+  "80":   { nome:"80 cm (outdoor)",        valori:["M","1","2","3","4","5","6","7","8","9","10"] },
+  "40":   { nome:"40 cm (indoor)",         valori:["M","1","2","3","4","5","6","7","8","9","10"] },
+  "triplo":{ nome:"Triplo verticale 40 cm", valori:["M","5","6","7","8","9","10"] }
+};
+const COLORI = { M:"#cfcfcf", "1":"#ffffff", "2":"#ffffff", "3":"#212121", "4":"#212121", "5":"#29b6f6", "6":"#29b6f6", "7":"#ef5350", "8":"#ef5350", "9":"#ffd54f", "10":"#ffd54f", X:"#ffd54f" };
+
+// ====== STORAGE ======
+let sessioni = JSON.parse(localStorage.getItem("archery_sessioni") || "[]");
+let corrente = JSON.parse(localStorage.getItem("archery_corrente") || "null");
+function salva() {
+  localStorage.setItem("archery_sessioni", JSON.stringify(sessioni));
+  localStorage.setItem("archery_corrente", JSON.stringify(corrente));
+}
+
+// ====== UTILITA ======
+function valore(v) { return v === "M" ? 0 : v === "X" ? 10 : parseInt(v, 10); }
+function totaleVolee(v) { return v.reduce((s, f) => s + valore(f), 0); }
+function mediaVolee(v) { return v.length ? totaleVolee(v) / v.length : 0; }
+function totaleSessione(s) { return s.volee.reduce((t, v) => t + totaleVolee(v), 0); }
+function numFrecce(s) { return s.volee.reduce((n, v) => n + v.length, 0); }
+function mediaFreccia(s) { const n = numFrecce(s); return n ? totaleSessione(s) / n : 0; }
+function mediaVoleeSessione(s) { return s.volee.length ? totaleSessione(s) / s.volee.length : 0; }
+function contaDieci(s) { return s.volee.flat().filter(f => f === "10" || f === "X").length; }
+function contaX(s) { return s.volee.flat().filter(f => f === "X").length; }
+function contaMiss(s) { return s.volee.flat().filter(f => f === "M").length; }
+function f2(n) { return n.toFixed(2).replace(".", ","); }
+function dataBella(iso) { return new Date(iso).toLocaleDateString("it-IT", { day:"2-digit", month:"short", year:"numeric" }); }
+const app = document.getElementById("app");
+const btnHome = document.getElementById("btnHome");
+
+// ====== ESPORTAZIONE ======
+function testoRiepilogo(s) {
+  let t = `${s.nome}\n${s.tipo === "gara" ? "Gara" : "Allenamento"} - ${dataBella(s.data)}\nBersaglio: ${BERSAGLI[s.bersaglio].nome}\n`;
+  t += `Frecce per volée: ${s.nFrecce} - Volée: ${s.volee.length}\n\n`;
+  s.volee.forEach((v, i) => {
+    t += `Volée ${i + 1}: ${v.join(" ")} = ${totaleVolee(v)} (media ${f2(mediaVolee(v))})\n`;
+  });
+  t += `\nPUNTEGGIO FINALE: ${totaleSessione(s)}\n`;
+  t += `Media per volée: ${f2(mediaVoleeSessione(s))}\n`;
+  t += `Media per freccia: ${f2(mediaFreccia(s))}\n`;
+  t += `10 e X: ${contaDieci(s)} (di cui X: ${contaX(s)}) - Mancate: ${contaMiss(s)}\n`;
+  return t;
+}
+function scaricaFile(nome, contenuto, tipo) {
+  const blob = new Blob([contenuto], { type: tipo });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = nome;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function nomeFile(s, ext) {
+  return (s.nome || "sessione").replace(/[^a-z0-9]+/gi, "_") + "_" + String(s.data).slice(0, 10) + "." + ext;
+}
+function condividi(i) {
+  const s = sessioni[i];
+  const testo = testoRiepilogo(s);
+  if (navigator.share) {
+    navigator.share({ title: s.nome, text: testo }).catch(() => {});
+  } else if (navigator.clipboard) {
+    navigator.clipboard.writeText(testo).then(() => alert("Riepilogo copiato negli appunti"));
+  } else {
+    scaricaFile(nomeFile(s, "txt"), testo, "text/plain");
+  }
+}
+function esportaTxt(i) { const s = sessioni[i]; scaricaFile(nomeFile(s, "txt"), testoRiepilogo(s), "text/plain"); }
+function esportaCsv(i) {
+  const s = sessioni[i];
+  let csv = "\uFEFFVolee;" + Array.from({ length: s.nFrecce }, (_, k) => "Freccia " + (k + 1)).join(";") + ";Totale;Media\n";
+  s.volee.forEach((v, n) => {
+    const celle = Array.from({ length: s.nFrecce }, (_, k) => v[k] || "");
+    csv += (n + 1) + ";" + celle.join(";") + ";" + totaleVolee(v) + ";" + f2(mediaVolee(v)) + "\n";
+  });
+  csv += "\nPunteggio finale;" + totaleSessione(s) + "\n";
+  csv += "Media per volee;" + f2(mediaVoleeSessione(s)) + "\n";
+  csv += "Media per freccia;" + f2(mediaFreccia(s)) + "\n";
+  csv += "10 e X;" + contaDieci(s) + "\n";
+  csv += "X;" + contaX(s) + "\n";
+  scaricaFile(nomeFile(s, "csv"), csv, "text/csv;charset=utf-8");
+}
+
+// ====== SCHERMATE ======
+function vaiHome() {
+  btnHome.classList.add("hidden");
+  document.getElementById("titolo").textContent = "Archery Score";
+  let html = "";
+  if (corrente) {
+    html += `<div class="card"><b>Sessione in corso:</b> ${corrente.nome}<br><span class="small">${corrente.volee.length} di ${corrente.nVolee} volée</span>
+             <button class="btn" onclick="vaiSessione()">Riprendi</button></div>`;
+  }
+  html += `<button class="btn" onclick="vaiNuova()">+ Nuova sessione</button>`;
+  html += `<h3>Storico</h3><div class="card">`;
+  if (!sessioni.length) html += `<div class="small">Nessuna sessione salvata.</div>`;
+  sessioni.slice().reverse().forEach((s) => {
+    const idx = sessioni.indexOf(s);
+    html += `<div class="item" onclick="vaiDettaglio(${idx})">
+      <div><b>${s.nome}</b><br><span class="small">${dataBella(s.data)} · ${BERSAGLI[s.bersaglio].nome}</span><br><span class="small">Media freccia ${f2(mediaFreccia(s))}</span></div>
+      <div style="text-align:right"><span class="badge ${s.tipo==='gara'?'b-gara':'b-all'}">${s.tipo==='gara'?'Gara':'Allenamento'}</span><br><b style="font-size:20px">${totaleSessione(s)}</b></div></div>`;
+  });
+  html += `</div>`;
+  app.innerHTML = html;
+}
+
+function vaiNuova() {
+  btnHome.classList.remove("hidden");
+  document.getElementById("titolo").textContent = "Nuova sessione";
+  const oggi = new Date().toISOString().slice(0, 10);
+  app.innerHTML = `<div class="card">
+    <label>Tipo</label>
+    <select id="tipo"><option value="allenamento">Allenamento</option><option value="gara">Gara</option></select>
+    <label>Nome</label><input id="nome" placeholder="Es. Gara indoor Torino">
+    <label>Data</label><input id="data" type="date" value="${oggi}">
+    <label>Bersaglio</label>
+    <select id="bersaglio">${Object.keys(BERSAGLI).map(k => `<option value="${k}">${BERSAGLI[k].nome}</option>`).join("")}</select>
+    <div class="row">
+      <div><label>Frecce per volée</label><select id="frecce"><option>3</option><option>4</option><option selected>6</option></select></div>
+      <div><label>Numero volée</label><input id="nvolee" type="number" min="1" max="60" value="10"></div>
+    </div>
+    <button class="btn" onclick="avvia()">Inizia</button>
+  </div>`;
+}
+
+function avvia() {
+  const tipo = document.getElementById("tipo").value;
+  const nome = document.getElementById("nome").value.trim() || (tipo === "gara" ? "Gara" : "Allenamento");
+  corrente = {
+    tipo, nome,
+    data: document.getElementById("data").value || new Date().toISOString(),
+    bersaglio: document.getElementById("bersaglio").value,
+    nFrecce: parseInt(document.getElementById("frecce").value, 10),
+    nVolee: Math.max(1, parseInt(document.getElementById("nvolee").value, 10) || 1),
+    volee: [],
+    attuale: []
+  };
+  salva();
+  vaiSessione();
+}
+
+function riquadroStatistiche(s) {
+  return `<div class="stats">
+    <div class="stat"><b>${f2(mediaVoleeSessione(s))}</b><span>media volée</span></div>
+    <div class="stat"><b>${f2(mediaFreccia(s))}</b><span>media freccia</span></div>
+    <div class="stat"><b>${contaDieci(s)}</b><span>10 e X (X: ${contaX(s)})</span></div>
+  </div>`;
+}
+
+function tabellaVolee(s) {
+  let html = `<table><tr><th>#</th><th>Frecce</th><th>Tot</th><th>Media</th></tr>`;
+  s.volee.forEach((v, i) => {
+    html += `<tr><td>${i + 1}</td><td>${v.join(" ")}</td><td><b>${totaleVolee(v)}</b></td><td>${f2(mediaVolee(v))}</td></tr>`;
+  });
+  html += `<tr class="totale"><td colspan="2">Totale gara</td><td>${totaleSessione(s)}</td><td>${f2(mediaFreccia(s))}</td></tr>`;
+  html += `</table>`;
+  return html;
+}
+
+function vaiSessione() {
+  btnHome.classList.remove("hidden");
+  const c = corrente;
+  document.getElementById("titolo").textContent = c.nome;
+  const nVoleeFatte = c.volee.length;
+  const tot = totaleSessione(c);
+  const finita = nVoleeFatte >= c.nVolee;
+
+  let html = `<div class="card"><div class="big">${tot}</div>
+    <div class="small">${BERSAGLI[c.bersaglio].nome} · volée ${Math.min(nVoleeFatte + 1, c.nVolee)} di ${c.nVolee}</div>`;
+  if (nVoleeFatte) html += riquadroStatistiche(c);
+  html += `</div>`;
+
+  if (!finita) {
+    html += `<div class="card"><b>Volée in corso</b><div class="frecce">`;
+    for (let i = 0; i < c.nFrecce; i++) {
+      const v = c.attuale[i];
+      const attiva = i === c.attuale.length ? "attiva" : "";
+      const stile = v ? `style="background:${COLORI[v]};color:${['3','4'].includes(v)?'#fff':'#000'}"` : "";
+      html += `<div class="freccia ${attiva}" ${stile}>${v || ""}</div>`;
+    }
+    html += `</div><div class="small">Totale volée: <b>${totaleVolee(c.attuale)}</b>`;
+    if (c.attuale.length) html += ` · media: <b>${f2(mediaVolee(c.attuale))}</b>`;
+    html += `</div></div>`;
+
+    html += `<div class="card"><div class="tastiera">`;
+    let valori = BERSAGLI[c.bersaglio].valori.slice();
+    valori.push("X");
+    valori.reverse().forEach(v => {
+      html += `<button class="tasto" style="background:${COLORI[v]};color:${['3','4'].includes(v)?'#fff':'#000'}" onclick="inserisci('${v}')">${v}</button>`;
+    });
+    html += `<button class="tasto canc" onclick="annulla()">⌫</button></div></div>`;
+  } else {
+    html += `<div class="card"><b>Sessione completata!</b>
+      <div class="small">Punteggio finale: ${tot}</div>
+      <button class="btn" onclick="termina()">Salva nello storico</button></div>`;
+  }
+
+  if (nVoleeFatte) html += `<div class="card">${tabellaVolee(c)}</div>`;
+  if (!finita) html += `<button class="btn sec" onclick="termina()">Termina e salva ora</button>`;
+  html += `<button class="btn red" onclick="scarta()">Scarta sessione</button>`;
+  app.innerHTML = html;
+}
+
+function inserisci(v) {
+  const c = corrente;
+  c.attuale.push(v);
+  if (c.attuale.length >= c.nFrecce) {
+    // ordina dalla freccia migliore alla peggiore
+    c.attuale.sort((a, b) => valore(b) - valore(a) || (b === "X") - (a === "X"));
+    c.volee.push(c.attuale);
+    c.attuale = [];
+  }
+  salva();
+  vaiSessione();
+}
+
+function annulla() {
+  const c = corrente;
+  if (c.attuale.length) {
+    c.attuale.pop();
+  } else if (c.volee.length) {
+    c.attuale = c.volee.pop();
+    c.attuale.pop();
+  }
+  salva();
+  vaiSessione();
+}
+
+function termina() {
+  const c = corrente;
+  if (c.attuale.length) { c.volee.push(c.attuale); c.attuale = []; }
+  if (!c.volee.length) { scarta(); return; }
+  sessioni.push(c);
+  corrente = null;
+  salva();
+  vaiDettaglio(sessioni.length - 1);
+}
+
+function scarta() {
+  if (confirm("Vuoi davvero scartare questa sessione?")) {
+    corrente = null;
+    salva();
+    vaiHome();
+  }
+}
+
+function vaiDettaglio(i) {
+  btnHome.classList.remove("hidden");
+  const s = sessioni[i];
+  document.getElementById("titolo").textContent = s.nome;
+  let html = `<div class="card"><div class="small">PUNTEGGIO FINALE</div><div class="big">${totaleSessione(s)}</div>
+    <div class="small">${dataBella(s.data)} · ${BERSAGLI[s.bersaglio].nome}<br>${s.tipo === 'gara' ? 'Gara' : 'Allenamento'} · ${s.volee.length} volée da ${s.nFrecce} frecce</div>
+    ${riquadroStatistiche(s)}</div>`;
+  html += `<div class="card">${tabellaVolee(s)}</div>`;
+  html += `<button class="btn" onclick="condividi(${i})">Condividi punteggio</button>`;
+  html += `<div class="row"><button class="btn sec" onclick="esportaTxt(${i})">Scarica TXT</button><button class="btn sec" onclick="esportaCsv(${i})">Scarica CSV (Excel)</button></div>`;
+  html += `<button class="btn red" onclick="elimina(${i})">Elimina sessione</button>`;
+  app.innerHTML = html;
+}
+
+function elimina(i) {
+  if (confirm("Eliminare definitivamente questa sessione?")) {
+    sessioni.splice(i, 1);
+    salva();
+    vaiHome();
+  }
+}
+
+// ====== AVVIO ======
+vaiHome();
+</script>
+</body>
+</html>
